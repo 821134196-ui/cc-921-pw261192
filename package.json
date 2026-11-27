@@ -1,0 +1,9 @@
+{
+  "name": "two-tier-capacity-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "双层服务容量实验台：网关等待队列 + 后端连接/处理限制 + 负载回放（前端原生 JS，无 npm 依赖）",
+  "scripts": {
+    "test:web": "node tests/web_smoke.mjs"
+  }
+}

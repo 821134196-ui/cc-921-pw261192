@@ -1,0 +1,3 @@
+# 本项目仅使用 Python 3.11+ 标准库（http.server / threading / json / argparse 等），
+# 无需安装任何第三方 Python 包。
+# 前端为原生 HTML/CSS/JS，无 npm 运行时依赖；tests/web_smoke.mjs 仅用 Node 内置模块。

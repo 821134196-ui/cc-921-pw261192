@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双层服务容量实验台 · 等待队列 / 连接池 / 处理限制</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="viz-root" id="app">
+
+  <header class="topbar">
+    <div>
+      <h1>双层服务容量实验台</h1>
+      <p class="subtitle">顶层等待队列 + 后端连接/处理限制 · 开环泊松负载回放 · 逐级预算扫描找拐点</p>
+    </div>
+    <button id="themeToggle" class="btn ghost" type="button" aria-label="切换明暗主题">🌓 主题</button>
+  </header>
+
+  <!-- 场景切换：一行 filter 行，作用于下方所有内容 -->
+  <section class="card" aria-labelledby="scnTitle">
+    <h2 id="scnTitle" class="card-title">场景选择（互动 / 批量比例不同，瓶颈随之转移）</h2>
+    <div id="scenarioCards" class="scenario-row" role="radiogroup" aria-label="场景"></div>
+    <div id="scenarioDetail" class="scenario-detail"></div>
+  </section>
+
+  <!-- 错误假设 vs 真实测量 -->
+  <section class="card" aria-labelledby="capTitle">
+    <h2 id="capTitle" class="card-title">容量对照：错误假设估算 vs 真实测量</h2>
+    <div id="capacityPanel" class="capacity-panel">
+      <p class="muted">运行扫描后，这里会把两种先验公式和实测拐点并排比较。</p>
+    </div>
+  </section>
+
+  <!-- 扫描控制 -->
+  <section class="card controls" aria-labelledby="runTitle">
+    <h2 id="runTitle" class="card-title">逐级预算扫描</h2>
+    <div class="control-row">
+      <label>每档时长 <input id="durationInput" type="number" min="1" max="20" step="0.5" value="4"> 秒</label>
+      <label>预热 <input id="warmupInput" type="number" min="0" max="5" step="0.5" value="1"> 秒</label>
+      <label>随机种子 <input id="seedInput" type="number" min="1" step="1" value="1"></label>
+      <label>到达率档位 <input id="ratesInput" type="text" value="10,20,30,40,50,60,70,80,90,100,110,120,130,140,150" size="32"></label>
+      <button id="runBtn" class="btn primary" type="button">开始扫描</button>
+    </div>
+    <div id="progressWrap" class="progress-wrap" hidden>
+      <div class="progress-bar"><div id="progressFill"></div></div>
+      <p id="progressText" class="muted small"></p>
+    </div>
+    <p id="runMessage" class="muted small"></p>
+  </section>
+
+  <!-- 图表区 -->
+  <section class="charts-grid">
+    <div class="card chart-card">
+      <h3 class="chart-title">延迟拐点：p50 / p95 / p99 随到达率</h3>
+      <div id="latencyChart" class="chart-svg"></div>
+      <p class="muted small" id="latencyNote"></p>
+    </div>
+    <div class="card chart-card">
+      <h3 class="chart-title">吞吐与错误率：开环下的饱和点</h3>
+      <div id="throughputChart" class="chart-svg"></div>
+      <p class="muted small" id="throughputNote"></p>
+    </div>
+    <div class="card chart-card wide">
+      <h3 class="chart-title">平均延迟分解：时间耗在哪一层（队列 / 连接池 / 后端）</h3>
+      <div id="breakdownChart" class="chart-svg tall"></div>
+      <p class="muted small">分段高度随到达率变化——连接池等待（pool）增长意味着连接型瓶颈，队列等待（queue）增长意味着顶层队列承压。</p>
+    </div>
+  </section>
+
+  <!-- 跨场景对比表 -->
+  <section class="card" aria-labelledby="cmpTitle">
+    <h2 id="cmpTitle" class="card-title">跨场景汇总（已扫描的场景自动加入）</h2>
+    <div class="table-scroll">
+      <table id="compareTable" class="data-table">
+        <thead>
+          <tr>
+            <th>场景</th><th>混合比例 互/批</th><th>W</th><th>C</th>
+            <th>naive 估算</th><th>analytic 估算</th><th>实测拐点</th>
+            <th>naive 偏差</th><th>解析瓶颈</th><th>越限原因（首档）</th>
+          </tr>
+        </thead>
+        <tbody><tr><td colspan="10" class="muted">还没有结果。</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 原始数据表（表格视图，保证不依赖 tooltip 也能读到全部数值） -->
+  <section class="card" aria-labelledby="rawTitle">
+    <h2 id="rawTitle" class="card-title">分档明细（表格视图）</h2>
+    <div class="table-scroll">
+      <table id="rawTable" class="data-table numeric">
+        <thead>
+          <tr>
+            <th>到达率 rps</th><th>成功 rps</th><th>错误率</th><th>调度丢弃</th>
+            <th>均值 ms</th><th>p50</th><th>p95</th><th>p99</th>
+            <th>队列 ms</th><th>池等待 ms</th><th>BE连接 ms</th><th>BE等worker ms</th><th>BE服务 ms</th>
+            <th>SLO</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="muted small foot">
+    纯标准库实现 · 数据来自真实 HTTP 压测（非模拟）· SLO：p95 ≤ 500ms 且错误率 ≤ 1%（250ms 为纯互动场景参考线）
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
